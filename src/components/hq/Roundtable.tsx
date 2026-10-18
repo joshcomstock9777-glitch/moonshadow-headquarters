@@ -31,7 +31,7 @@ export default function Roundtable({ projectId }: { projectId?: string }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [input, setInput] = useState('')
-  const [participants, setParticipants] = useState<Role[]>([...ROLES])
+  const [participants, setParticipants] = useState<Role[]>(['allie', 'watcher'])
   const [replyTo, setReplyTo] = useState<RoundtableMessage | null>(null)
   const [answeringRole, setAnsweringRole] = useState<Role | null>(null)
   const [sending, setSending] = useState(false)
@@ -232,33 +232,27 @@ export default function Roundtable({ projectId }: { projectId?: string }) {
           </select>
           <button type="button" onClick={() => void load()} className="btn-secondary !px-3 !py-2">Refresh</button>
           </div>
-          <div className="mt-2 grid grid-cols-4 gap-1 sm:gap-3" aria-label="Conversation participants">
-            {ROLES.map((role) => {
-              const enabled = participants.includes(role)
-              const answering = answeringRole === role
-              return (
-                <button
-                  key={role}
-                  type="button"
-                  aria-pressed={enabled}
-                  aria-label={`${ROLE_META[role].name}: ${enabled ? 'in conversation' : 'off'}`}
-                  title={ROLE_META[role].title}
-                  disabled={sending}
-                  onClick={() => {
-                    setParticipants((current) => enabled ? current.filter((item) => item !== role) : ROLES.filter((item) => item === role || current.includes(item)))
-                    if (!enabled || replyTo?.role === role) setReplyTo(null)
-                  }}
-                  className={`min-w-0 rounded-lg border px-1 py-2 text-xs sm:text-base transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-toxic-300 ${enabled ? 'border-toxic-400/60 bg-toxic-900 text-toxic-300' : 'border-ink-700 bg-ink-950 text-ink-300'} ${answering ? 'ring-2 ring-toxic-300' : ''}`}
-                >
-                  <span className="flex flex-col items-center justify-center gap-1 sm:flex-row sm:gap-2">
-                    <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${answering ? 'motion-safe:animate-pulse bg-toxic-300 shadow-[0_0_10px_#7fd0bf]' : enabled ? 'bg-toxic-400' : 'bg-ink-600'}`} />
-                    {ROLE_META[role].name}
-                  </span>
-                  <span className="mt-1 block text-[10px] sm:text-xs">{answering ? 'Replying…' : enabled ? 'On' : 'Off'}</span>
-                </button>
-              )
+          <div className="mt-2 flex gap-1 overflow-x-auto pb-1" aria-label="Roundtable seats">
+            {([
+              { name: 'Josh', role: null, label: 'You', active: false },
+              { name: 'Allie', role: 'allie' as Role, label: 'Path seat', active: answeringRole === 'allie' },
+              { name: 'Codex', role: null, label: 'Not connected', active: false },
+              { name: 'Amber', role: 'watcher' as Role, label: 'Path seat', active: answeringRole === 'watcher' },
+              { name: 'Cassandra', role: null, label: 'Not connected', active: false },
+              { name: 'Ellie', role: null, label: 'Not connected', active: false },
+            ]).map((seat) => {
+              const enabled = seat.role !== null && participants.includes(seat.role)
+              return <button key={seat.name} type="button" disabled={!seat.role || sending}
+                aria-label={seat.name + ': ' + (seat.role ? enabled ? 'selected' : 'not selected' : seat.label)}
+                aria-pressed={seat.role ? enabled : undefined}
+                title={seat.label}
+                onClick={() => seat.role && setParticipants(current => current.includes(seat.role!) ? current.filter(r => r !== seat.role) : [...current, seat.role!])}
+                className={`shrink-0 rounded-full border px-3 py-2 text-xs font-semibold transition-all ${seat.active ? 'border-toxic-300 bg-toxic-900 text-white shadow-[0_0_14px_#7fd0bf]' : enabled ? 'border-toxic-500 text-toxic-300' : 'border-ink-700 text-ink-400'} ${!seat.role ? 'opacity-60' : ''}`}>
+                {seat.name}{seat.active ? ' ●' : ''}
+              </button>
             })}
           </div>
+          <p className="mt-1 text-[11px] text-ink-400">Only Allie and Amber currently have mapped Path routes. Other AI seats are reserved, not connected.</p>
         </div>
       </header>
 
@@ -295,7 +289,7 @@ export default function Roundtable({ projectId }: { projectId?: string }) {
         <div className="mx-auto max-w-5xl">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-ink-200">
-            {replyTo ? `Reply to ${ROLE_META[replyTo.role as Role].name}` : participants.length === 1 ? `Send to ${ROLE_META[participants[0]].name}` : participants.length ? `${participants.length} speakers selected` : 'Turn on a speaker above'}
+            {replyTo ? `Reply to ${ROLE_META[replyTo.role as Role].name}` : participants.length === 1 ? `Send to ${participants[0] === 'watcher' ? 'Amber' : 'Allie'}` : participants.length ? `${participants.length} speakers selected` : 'Turn on a speaker above'}
           </p>
           <div className="flex items-center gap-2">
           <button type="button" title="Prepare a script request for Allie" disabled={sending} onClick={() => {
@@ -341,7 +335,7 @@ export default function Roundtable({ projectId }: { projectId?: string }) {
 }
 
 function MessageBubble({ msg, disabled, onReply }: { msg: RoundtableMessage; disabled: boolean; onReply(): void }) {
-  const name = msg.role === 'creator' ? 'You' : ROLE_META[msg.role as Role]?.name ?? msg.role
+  const name = msg.role === 'creator' ? 'Josh' : msg.role === 'watcher' ? 'Amber' : ROLE_META[msg.role as Role]?.name ?? msg.role
   return (
     <article className="min-w-0 border-b border-ink-800 py-4">
       <div className="mb-1 flex flex-wrap items-center gap-2 text-sm">
