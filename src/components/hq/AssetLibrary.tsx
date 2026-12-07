@@ -1,4 +1,3 @@
-Failed to connect to bus: Operation not permitted
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { Asset, Project } from '../../lib/hqTypes'
