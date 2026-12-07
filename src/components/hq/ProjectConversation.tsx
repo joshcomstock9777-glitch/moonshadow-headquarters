@@ -1,4 +1,3 @@
-Failed to connect to bus: Operation not permitted
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { RoundtableMessage } from '../../lib/hqTypes'
