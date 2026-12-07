@@ -1,3 +1,4 @@
+Failed to connect to bus: Operation not permitted
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { Project, Job } from '../../lib/hqTypes'
@@ -10,6 +11,8 @@ import {
   logActivity,
 } from '../../lib/hq'
 import { navigate } from '../../lib/router'
+import ProjectConversation from './ProjectConversation'
+import AssetLibrary from './AssetLibrary'
 
 export default function ProjectsList() {
   const [projects, setProjects] = useState<Project[]>([])
@@ -120,7 +123,6 @@ export function ProjectDetail({ id }: { id: string }) {
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    setLoading(true)
     const [p, j] = await Promise.all([
       supabase.from('projects').select('*').eq('id', id).maybeSingle(),
       supabase
@@ -131,13 +133,12 @@ export function ProjectDetail({ id }: { id: string }) {
     ])
     setProject(p.data)
     setJobs(j.data ?? [])
-    if (j.data && j.data.length > 0 && !activeJobId) {
-      setActiveJobId(j.data[0].id)
-    }
+    setActiveJobId((current) => j.data?.find((job) => job.id === current)?.id ?? j.data?.[0]?.id ?? null)
     setLoading(false)
-  }, [id, activeJobId])
+  }, [id])
 
   useEffect(() => {
+    setLoading(true)
     void load()
   }, [load])
 
@@ -187,12 +188,19 @@ export function ProjectDetail({ id }: { id: string }) {
             </div>
           </div>
           <button
-            onClick={() => navigate({ name: 'hq-roundtable', projectId: project.id })}
+            onClick={() => document.getElementById('project-conversation')?.scrollIntoView()}
             className="btn-ghost"
           >
-            Roundtable
+            Conversation
           </button>
         </div>
+      </div>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <AssetLibrary key={project.id} project={project} />
+        <section id="project-conversation">
+          <ProjectConversation key={project.id} projectId={project.id} />
+        </section>
       </div>
 
       {/* Jobs */}
