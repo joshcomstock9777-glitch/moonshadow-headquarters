@@ -11,7 +11,8 @@ import {
 } from '../../lib/hq'
 import { logActivity } from '../../lib/hq'
 
-export default function AssetLibrary() {
+export default function AssetLibrary({ project }: { project?: Project } = {}) {
+  const projectId = project?.id
   const [assets, setAssets] = useState<Asset[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
@@ -21,34 +22,46 @@ export default function AssetLibrary() {
   const [filterProject, setFilterProject] = useState<'all' | string>('all')
   const [showAdd, setShowAdd] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setAssetsError(null)
-    setProjectsError(null)
+  const load = useCallback(async (background = false) => {
+    if (!background) {
+      setLoading(true)
+      setAssetsError(null)
+      setProjectsError(null)
+    }
 
+    const query = supabase.from('assets').select('*').order('created_at', { ascending: false })
+    if (projectId) query.eq('project_id', projectId)
     const [a, p] = await Promise.all([
-      supabase.from('assets').select('*').order('created_at', { ascending: false }),
-      supabase.from('projects').select('*').order('updated_at', { ascending: false }),
+      query,
+      projectId ? Promise.resolve({ data: [], error: null }) :
+        supabase.from('projects').select('*').order('updated_at', { ascending: false }),
     ])
 
     if (a.error) {
       setAssetsError(a.error.message)
     } else {
+      setAssetsError(null)
       setAssets(a.data ?? [])
     }
 
     if (p.error) {
       setProjectsError(p.error.message)
     } else {
+      setProjectsError(null)
       setProjects(p.data ?? [])
     }
 
     setLoading(false)
-  }, [])
+  }, [projectId])
 
   useEffect(() => {
     void load()
-  }, [load])
+    if (!projectId) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true)
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [load, projectId])
 
   const filtered = assets.filter(
     (a) =>
@@ -63,6 +76,7 @@ export default function AssetLibrary() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
+          {project ? <h2 className="text-xl font-semibold text-ink-100">Project media</h2> : <>
           <p className="section-eyebrow">
             <span className="h-px w-8 bg-blood-700" /> Asset Library
           </p>
@@ -74,15 +88,19 @@ export default function AssetLibrary() {
             Project-aware media with provenance. Originals are preserved —
             revisions are new rows, never overwrites.
           </p>
+          </>}
         </div>
+        <div className="flex flex-wrap gap-2">
+        {project && <a className="btn-ghost" href="https://suno.com/studio" target="_blank" rel="noreferrer">Open Suno Studio</a>}
         <button
           onClick={() => setShowAdd(true)}
           className="btn-primary"
           disabled={Boolean(projectsError)}
           title={projectsError ? 'Project evidence is unavailable. Retry before adding project-linked assets.' : undefined}
         >
-          Add Asset
+          {project ? "Add media link" : "Add Asset"}
         </button>
+        </div>
       </div>
 
       {liveEvidenceUnavailable && (
@@ -105,7 +123,7 @@ export default function AssetLibrary() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-4">
+      {!project && <div className="grid gap-4 sm:grid-cols-4">
         {ASSET_KINDS.map((kind) => {
           const count = assets.filter((a) => a.kind === kind).length
           return (
@@ -124,7 +142,7 @@ export default function AssetLibrary() {
             </div>
           )
         })}
-      </div>
+      </div>}
 
       <div className="flex flex-wrap gap-3">
         <select
@@ -140,7 +158,7 @@ export default function AssetLibrary() {
             </option>
           ))}
         </select>
-        <select
+        {!project && <select
           value={filterProject}
           onChange={(e) => setFilterProject(e.target.value)}
           className="field-select !w-auto !py-2 !text-xs"
@@ -152,7 +170,7 @@ export default function AssetLibrary() {
               {p.title}
             </option>
           ))}
-        </select>
+        </select>}
       </div>
 
       {loading ? (
@@ -171,6 +189,7 @@ export default function AssetLibrary() {
             <AssetCard
               key={asset.id}
               asset={asset}
+              showPlayback={Boolean(project)}
               projectName={asset.project_id ? projectMap.get(asset.project_id) ?? null : null}
             />
           ))}
@@ -179,7 +198,8 @@ export default function AssetLibrary() {
 
       {showAdd && !projectsError && (
         <AddAssetModal
-          projects={projects}
+          projects={project ? [project] : projects}
+          projectId={projectId}
           onClose={() => setShowAdd(false)}
           onAdded={load}
         />
@@ -191,10 +211,14 @@ export default function AssetLibrary() {
 function AssetCard({
   asset,
   projectName,
+  showPlayback,
 }: {
   asset: Asset
   projectName: string | null
+  showPlayback: boolean
 }) {
+  const mediaUrl = asset.url && /^https?:\/\//i.test(asset.url) ? asset.url : null
+  const directMedia = mediaUrl && /\.(mp3|wav|ogg|m4a|mp4|webm|mov)(?:[?#]|$)/i.test(mediaUrl)
   const [expanded, setExpanded] = useState(false)
   const kind = asset.kind as AssetKind
 
@@ -216,6 +240,17 @@ function AssetCard({
       </div>
       {projectName && (
         <p className="mt-2 text-xs text-ink-400">{projectName}</p>
+      )}
+
+      {showPlayback && mediaUrl && (
+        <div className="mt-3 space-y-2">
+          {asset.kind === 'image' && /\.(png|jpe?g|webp|gif|avif)(?:[?#]|$)/i.test(mediaUrl) && (
+            <img className="max-h-48 w-full object-contain" src={mediaUrl} alt={asset.name} loading="lazy" />
+          )}
+          {directMedia && asset.kind === 'audio' && <audio className="w-full" controls preload="none" src={mediaUrl} />}
+          {directMedia && asset.kind === 'video' && <video className="w-full" controls preload="none" src={mediaUrl} />}
+          <a href={mediaUrl} target="_blank" rel="noreferrer" className="text-sm text-blood-300">Open source</a>
+        </div>
       )}
 
       <button
@@ -269,10 +304,12 @@ function AssetCard({
 
 function AddAssetModal({
   projects,
+  projectId,
   onClose,
   onAdded,
 }: {
   projects: Project[]
+  projectId?: string
   onClose: () => void
   onAdded: () => void
 }) {
@@ -280,7 +317,7 @@ function AddAssetModal({
     name: '',
     kind: 'image' as AssetKind,
     source: 'uploaded',
-    project_id: '',
+    project_id: projectId ?? '',
     tool: '',
     prompt: '',
     url: '',
@@ -292,6 +329,10 @@ function AddAssetModal({
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (saving) return
+    if (projectId && !/^https?:\/\/[^/\s]+/i.test(form.url.trim())) {
+      setError('Enter a link that starts with https:// or http://.')
+      return
+    }
     setSaving(true)
     setError('')
     const { error } = await supabase.from('assets').insert({
@@ -374,7 +415,7 @@ function AddAssetModal({
             </div>
             <div>
               <label className="field-label">Project</label>
-              <select value={form.project_id} onChange={field('project_id')} className="field-select">
+              <select value={form.project_id} onChange={field('project_id')} className="field-select" disabled={Boolean(projectId)}>
                 <option value="">— none —</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
