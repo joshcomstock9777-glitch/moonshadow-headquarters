@@ -22,10 +22,12 @@ export default function AssetLibrary({ project }: { project?: Project } = {}) {
   const [filterProject, setFilterProject] = useState<'all' | string>('all')
   const [showAdd, setShowAdd] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setAssetsError(null)
-    setProjectsError(null)
+  const load = useCallback(async (background = false) => {
+    if (!background) {
+      setLoading(true)
+      setAssetsError(null)
+      setProjectsError(null)
+    }
 
     const query = supabase.from('assets').select('*').order('created_at', { ascending: false })
     if (projectId) query.eq('project_id', projectId)
@@ -38,12 +40,14 @@ export default function AssetLibrary({ project }: { project?: Project } = {}) {
     if (a.error) {
       setAssetsError(a.error.message)
     } else {
+      setAssetsError(null)
       setAssets(a.data ?? [])
     }
 
     if (p.error) {
       setProjectsError(p.error.message)
     } else {
+      setProjectsError(null)
       setProjects(p.data ?? [])
     }
 
@@ -52,7 +56,12 @@ export default function AssetLibrary({ project }: { project?: Project } = {}) {
 
   useEffect(() => {
     void load()
-  }, [load])
+    if (!projectId) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true)
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [load, projectId])
 
   const filtered = assets.filter(
     (a) =>
