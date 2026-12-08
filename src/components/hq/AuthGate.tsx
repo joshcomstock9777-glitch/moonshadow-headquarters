@@ -30,6 +30,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [callbackReceived] = useState(() => {
+    const url = new URL(window.location.href)
+    const fragment = new URLSearchParams(url.hash.slice(1))
+    return ['code', 'error', 'error_code', 'error_description'].some(
+      (key) => url.searchParams.has(key) || fragment.has(key),
+    )
+  })
 
   useEffect(() => {
     let active = true
@@ -40,6 +47,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         setError(`Headquarters authentication check failed: ${sessionError.message}`)
         setGate({ status: 'signed-out' })
         return
+      }
+      if (!data.session && callbackReceived) {
+        setError('This sign-in link could not complete. Request a fresh link and open only the newest email in the same browser and device.')
       }
       setGate(stateForUser(data.session?.user ?? null))
     })
@@ -52,7 +62,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       active = false
       listener.subscription.unsubscribe()
     }
-  }, [])
+  }, [callbackReceived])
 
   async function sendMagicLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -72,7 +82,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     if (signInError) {
       setError(signInError.message)
     } else {
-      setNotice('Check your email for the Headquarters sign-in link. This screen will unlock only after Supabase verifies an owner or operator session.')
+      setNotice('Open Gmail in this same browser and device, then use only the newest Headquarters sign-in email. The link can open a new tab. Look for your workspace in that tab.')
     }
     setSubmitting(false)
   }
